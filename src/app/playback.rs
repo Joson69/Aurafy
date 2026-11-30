@@ -503,7 +503,9 @@ impl AurafyApp {
                                 }
                             } else if self.suppress_upstream_queue {
                                 self.handle_suppressed_queue_end(Some(uri.to_owned()), ctx);
-                                return;
+                                if self.suppress_upstream_queue {
+                                    return;
+                                }
                             }
                         }
                     }

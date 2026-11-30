@@ -4278,7 +4278,7 @@ fn search_play_keeps_manual_entries_and_restores_spotify_queue() {
 }
 
 #[test]
-fn autoplay_continues_after_queue_empties_unless_cleared() {
+fn connect_releases_collection_queue_to_spotify_unless_cleared() {
     let ctx = egui::Context::default();
     let (mut app, rx) = local_fixture(&ctx);
     app.local_status.active = true;
@@ -4292,11 +4292,6 @@ fn autoplay_continues_after_queue_empties_unless_cleared() {
 
     let mut first = real_track(&format!("{:0>22}", 910));
     first.name = "Lovers Rock".into();
-    let mut auto1 = real_track(&format!("{:0>22}", 911));
-    auto1.name = "Afraid".into();
-    let mut auto2 = real_track(&format!("{:0>22}", 912));
-    auto2.name = "CHIHIRO".into();
-
     app.current_track = first;
     app.duration_ms = 200_000;
     app.progress_ms = 199_800;
@@ -4304,22 +4299,9 @@ fn autoplay_continues_after_queue_empties_unless_cleared() {
     app.suppress_upstream_queue = true;
 
     app.handle_suppressed_queue_end(None, &ctx);
-    assert!(app.autoplay_pending);
-    assert!(rx.try_recv().is_err());
-
-    app.tx
-        .send(AppEvent::AutoplayLoaded {
-            generation: app.autoplay_generation,
-            result: Ok(vec![auto1.clone(), auto2.clone()]),
-            token: None,
-        })
-        .unwrap();
-    app.handle_events(&ctx);
     assert!(!app.autoplay_pending);
-    let play = rx.try_recv().expect("autoplay should dispatch first track");
-    assert_eq!(play.action, "play_track");
-    assert_eq!(play.requests[0]["uri"], serde_json::json!(auto1.uri));
-    assert_eq!(app.priority_queue, vec![auto2]);
+    assert!(!app.suppress_upstream_queue);
+    assert!(rx.try_recv().is_err());
 
     let _ = app.clear_up_next_queue();
     assert!(app.queue_cleared_by_user);

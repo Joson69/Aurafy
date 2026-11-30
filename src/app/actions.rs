@@ -765,6 +765,12 @@ impl AurafyApp {
                 let _ = self.play_next_priority_track(ctx);
                 return;
             }
+            if self.suppress_upstream_queue
+                && !self.queue_cleared_by_user
+                && !self.use_free_player()
+            {
+                self.suppress_upstream_queue = false;
+            }
             if self.suppress_upstream_queue || self.use_free_player() {
                 if !self.queue_cleared_by_user
                     && self.token.is_some()
@@ -975,7 +981,12 @@ impl AurafyApp {
             && self.token.is_some()
             && !self.current_track.uri.is_empty()
         {
-            self.start_autoplay_continuation(ctx);
+            if self.use_free_player() {
+                self.start_autoplay_continuation(ctx);
+            } else {
+                self.suppress_upstream_queue = false;
+                self.active_collection_uri = None;
+            }
             return;
         }
         self.active_collection_uri = None;

@@ -1092,6 +1092,7 @@ impl eframe::App for AurafyApp {
             && !self.is_demo_mode()
             && self.priority_queue.is_empty()
             && self.queue.is_empty()
+            && self.use_free_player()
             && !self.queue_cleared_by_user
             && self.repeat_state == "off"
             && !recently_dispatched
