@@ -1013,14 +1013,14 @@ impl AurafyApp {
         self.autoplay_pending = true;
         self.autoplay_generation = self.autoplay_generation.wrapping_add(1);
         let generation = self.autoplay_generation;
-        let seed = self.current_track.clone();
+        let artists = autoplay_artists(&self.current_track, &self.recent_tracks);
         let mut seen_uris: std::collections::HashSet<String> = self
             .recent_tracks
             .iter()
             .take(30)
             .map(|t| t.uri.clone())
             .collect();
-        seen_uris.insert(seed.uri.clone());
+        seen_uris.insert(self.current_track.uri.clone());
 
         #[cfg(not(test))]
         {
@@ -1030,40 +1030,18 @@ impl AurafyApp {
             thread::spawn(move || {
                 let (token, result) = match spotify::refresh_if_needed(token, &client_id) {
                     Ok(token) => {
-                        let artist = seed
-                            .artist_names
-                            .first()
-                            .map(String::as_str)
-                            .unwrap_or_else(|| seed.artist.split(',').next().unwrap_or("").trim());
-                        let mut queries = Vec::new();
-                        if !artist.is_empty() {
-                            queries.push(format!("{artist} radio"));
-                            queries.push(format!("{artist} mix"));
-                        }
-                        if !seed.name.is_empty() {
-                            queries.push(format!("{} radio", seed.name));
-                        }
-                        let mut lists: Vec<Vec<Track>> = thread::scope(|s| {
-                            let handles: Vec<_> = queries
-                                .iter()
-                                .map(|q| {
-                                    let access = &token.access_token;
-                                    s.spawn(move || {
-                                        spotify::search_tracks(access, q).unwrap_or_default()
-                                    })
-                                })
-                                .collect();
-                            handles.into_iter().filter_map(|h| h.join().ok()).collect()
-                        });
-                        if let Some(artist_id) = seed.artist_ids.first().filter(|id| !id.is_empty())
-                            && let Ok(page) = spotify::catalog::artist_songs(
-                                &token.access_token,
-                                artist_id,
-                                artist,
-                                None,
-                            )
-                        {
-                            lists.push(page.items);
+                        let mut lists = Vec::new();
+                        for (id, name) in artists {
+                            let name = name.replace(['"', '\\'], " ");
+                            let query = format!("artist:\"{name}\"");
+                            match spotify::search_tracks(&token.access_token, &query) {
+                                Ok(mut tracks) => {
+                                    tracks.retain(|track| track.artist_ids.contains(&id));
+                                    lists.push(tracks);
+                                }
+                                Err(error) if error == spotify::RATE_LIMIT_ERROR => break,
+                                Err(_) => continue,
+                            }
                         }
                         let mut combined = Vec::new();
                         let mut artist_counts: std::collections::HashMap<String, usize> =
@@ -1112,7 +1090,7 @@ impl AurafyApp {
             });
         }
         #[cfg(test)]
-        let _ = (token, generation, seed, seen_uris, ctx);
+        let _ = (token, generation, artists, seen_uris, ctx);
     }
 
     pub(crate) fn append_queue_preview(&mut self, incoming: &[Track]) {
@@ -1349,5 +1327,45 @@ impl AurafyApp {
             self.queue = remaining;
             self.set_status(format!("Shuffling {count} tracks"));
         }
+    }
+}
+
+fn autoplay_artists(current: &Track, recent: &[Track]) -> Vec<(String, String)> {
+    let mut artists = Vec::new();
+    for track in std::iter::once(current).chain(recent.iter().take(30)) {
+        for (id, name) in track.artist_ids.iter().zip(&track.artist_names) {
+            if !id.is_empty() && !name.is_empty() && !artists.iter().any(|(known, _)| known == id) {
+                artists.push((id.clone(), name.clone()));
+            }
+            if artists.len() == 4 {
+                break;
+            }
+        }
+        if artists.len() == 4 {
+            break;
+        }
+    }
+    artists
+}
+
+#[cfg(test)]
+mod autoplay_tests {
+    use super::*;
+
+    #[test]
+    fn fallback_seeds_start_with_current_credits_then_distinct_recent_artists() {
+        let track = |ids: &[&str]| Track {
+            artist_ids: ids.iter().map(|id| id.to_string()).collect(),
+            artist_names: ids.iter().map(|id| format!("artist {id}")).collect(),
+            ..Default::default()
+        };
+        let seeds = autoplay_artists(
+            &track(&["a", "b"]),
+            &[track(&["a"]), track(&["c", "d", "e"])],
+        );
+        assert_eq!(
+            seeds.iter().map(|(id, _)| id.as_str()).collect::<Vec<_>>(),
+            ["a", "b", "c", "d"]
+        );
     }
 }

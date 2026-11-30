@@ -21,7 +21,8 @@ pub mod playback;
 pub const REDIRECT_URI: &str = "http://127.0.0.1:8888/callback";
 pub const FALLBACK_REDIRECT_URI: &str = "http://127.0.0.1:43821/callback";
 const API_BASE: &str = "https://api.spotify.com/v1";
-const RATE_LIMIT_ERROR: &str = "Spotify rate limit reached. Wait a moment and try again.";
+pub(crate) const RATE_LIMIT_ERROR: &str =
+    "Spotify rate limit reached. Wait a moment and try again.";
 const TOKEN_URL: &str = "https://accounts.spotify.com/api/token";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(18);
 
