@@ -51,6 +51,13 @@ impl AurafyApp {
                         }
                     });
                 });
+                if self.local_status.running && !self.local_status.paired {
+                    ui.label(
+                        RichText::new(self.local_pairing_hint())
+                            .size(12.0)
+                            .color(colours.text),
+                    );
+                }
                 let devices = self.playback_devices();
                 ScrollArea::vertical()
                     .id_salt("device-picker-list")

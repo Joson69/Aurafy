@@ -680,12 +680,12 @@ impl AurafyApp {
             ui.label(RichText::new("Listen on this computer").size(19.0).strong());
             ui.label(RichText::new("Make Aurafy a Spotify Connect device, so your music plays here.").size(12.0).color(colours.muted));
             ui.add_space(12.0);
-            if self.local_starting {
+            if self.local_starting && !self.local_status.running {
                 ui.horizontal(|ui| { ui.spinner(); ui.label("Starting local playback…"); });
             } else if self.local_status.running {
                 ui.label(RichText::new(&self.local_status.message).color(if self.local_status.active { colours.green } else { colours.text }));
                 if !self.local_status.paired {
-                    ui.label(RichText::new("Pair once: keep your phone on the same Wi-Fi, open Spotify’s device picker, and choose Aurafy. After pairing, you can switch between devices normally.").size(12.0).color(colours.muted));
+                    ui.label(RichText::new(self.local_pairing_hint()).size(12.0).color(colours.muted));
                 }
                 ui.add_space(8.0);
                 egui::CollapsingHeader::new("Connection troubleshooting").show(ui, |ui| {

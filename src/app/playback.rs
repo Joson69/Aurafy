@@ -31,6 +31,13 @@ impl AurafyApp {
         self.config.effective_device_name()
     }
 
+    pub(crate) fn local_pairing_hint(&self) -> String {
+        format!(
+            "Open Spotify on your phone on the same Wi-Fi. In its device picker, choose {} to pair this computer.",
+            self.local_device_name()
+        )
+    }
+
     pub(crate) fn playback_devices(&self) -> Vec<Device> {
         let mut devices = self.devices.clone();
         if self.local_status.paired && self.local_player.is_some() {
@@ -348,7 +355,7 @@ impl AurafyApp {
         if !self.local_status.paired {
             self.page = Page::Settings;
             self.settings_tab = SettingsTab::Account;
-            self.set_status("Enable local playback, then choose Aurafy once in Spotify's device picker to pair this computer.");
+            self.set_status(self.local_pairing_hint());
             if self.local_player.is_none() && self.config.local_playback {
                 self.enable_local_playback(ctx);
             }
