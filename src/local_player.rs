@@ -568,6 +568,8 @@ fn observe(
         };
         first = false;
         state.status.running = true;
+        state.status.paired = false;
+        state.status.active = false;
         state.status.connecting = true;
         state.auth_started = Instant::now();
         state.status.message = "Restoring the saved player connection…".into();
@@ -963,7 +965,7 @@ impl State {
         } else if self.status.connecting {
             "Restoring the saved player connection…"
         } else {
-            "Local player is signed out. Reconnect the player to retry your saved session."
+            "Local player is waiting for Spotify pairing."
         }
         .into();
         if before != self.status {
