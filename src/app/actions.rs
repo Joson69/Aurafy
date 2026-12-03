@@ -372,7 +372,13 @@ impl AurafyApp {
                 return;
             }
             if action == "repeat" {
-                self.local_command("repeat", local_player::repeat_requests(&self.repeat_state));
+                let native_mode =
+                    if self.repeat_state == "context" && self.manages_collection_queue() {
+                        "off"
+                    } else {
+                        self.repeat_state.as_str()
+                    };
+                self.local_command("repeat", local_player::repeat_requests(native_mode));
                 return;
             }
         }
@@ -498,15 +504,18 @@ impl AurafyApp {
             })
             .unwrap_or_else(|| start_position.min(valid.len().saturating_sub(1)));
         let first = valid[start_idx].clone();
-        let remaining: Vec<Track> = valid.into_iter().skip(start_idx + 1).collect();
+        self.priority_queue = valid[start_idx + 1..].to_vec();
+        self.collection_cycle = valid;
         self.suppress_upstream_queue = true;
         self.queue_cleared_by_user = false;
         self.autoplay_pending = false;
         self.autoplay_generation = self.autoplay_generation.wrapping_add(1);
         self.queue.clear();
-        self.priority_queue = remaining;
         self.manual_queue_len = 0;
         self.priority_dispatched = Some((first.uri.clone(), Instant::now()));
+        if self.use_local_for_play() && self.repeat_state == "context" {
+            self.local_command("repeat", local_player::repeat_requests("off"));
+        }
         self.dispatch_track_play(first, ctx);
         self.active_collection_uri = Some(uri);
         self.set_status(if self.priority_queue.is_empty() {
@@ -649,6 +658,7 @@ impl AurafyApp {
         self.autoplay_pending = false;
         self.autoplay_generation = self.autoplay_generation.wrapping_add(1);
         self.active_collection_uri = None;
+        self.collection_cycle.clear();
         self.priority_queue.clear();
         self.priority_dispatched = None;
         self.manual_queue_len = 0;
@@ -678,6 +688,7 @@ impl AurafyApp {
     }
 
     pub(crate) fn play_track(&mut self, track: Track, ctx: &egui::Context) {
+        self.collection_cycle.clear();
         let manual_keep = self.manual_queue_len.min(self.priority_queue.len());
         self.priority_queue.truncate(manual_keep);
         // A standalone play starts a Spotify-owned queue. Keep explicit
@@ -763,6 +774,9 @@ impl AurafyApp {
         } else if action == "next" {
             if !self.priority_queue.is_empty() {
                 let _ = self.play_next_priority_track(ctx);
+                return;
+            }
+            if self.restart_repeating_collection(ctx) {
                 return;
             }
             if self.suppress_upstream_queue
@@ -933,6 +947,7 @@ impl AurafyApp {
         self.manual_queue_len = 0;
         self.priority_dispatched = None;
         self.active_collection_uri = None;
+        self.collection_cycle.clear();
         let cleared_upstream = self.queue.len();
         self.queue.clear();
         if !self.is_demo_mode() {
@@ -964,16 +979,27 @@ impl AurafyApp {
         true
     }
 
+    pub(crate) fn manages_collection_queue(&self) -> bool {
+        self.suppress_upstream_queue && self.active_collection_uri.is_some()
+    }
+
+    fn restart_repeating_collection(&mut self, ctx: &egui::Context) -> bool {
+        if self.repeat_state != "context" || !self.manages_collection_queue() {
+            return false;
+        }
+        let Some(uri) = self.active_collection_uri.clone() else {
+            return false;
+        };
+        let tracks = std::mem::take(&mut self.collection_cycle);
+        self.start_local_collection_queue(uri, tracks, 0, None, ctx)
+    }
+
     pub(crate) fn handle_suppressed_queue_end(
         &mut self,
         blocked_uri: Option<String>,
         ctx: &egui::Context,
     ) {
-        if self.repeat_state == "context"
-            && let Some(uri) = self.active_collection_uri.clone()
-            && let Some(tracks) = self.collection_tracks_for(&uri)
-            && self.start_local_collection_queue(uri, tracks, 0, None, ctx)
-        {
+        if self.restart_repeating_collection(ctx) {
             return;
         }
         if !self.queue_cleared_by_user
@@ -986,6 +1012,7 @@ impl AurafyApp {
             } else {
                 self.suppress_upstream_queue = false;
                 self.active_collection_uri = None;
+                self.collection_cycle.clear();
             }
             return;
         }

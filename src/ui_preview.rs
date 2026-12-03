@@ -4278,6 +4278,55 @@ fn search_play_keeps_manual_entries_and_restores_spotify_queue() {
 }
 
 #[test]
+fn local_playlist_repeat_wraps_the_original_collection_after_navigation() {
+    let ctx = egui::Context::default();
+    let (mut app, rx) = local_fixture(&ctx);
+    app.local_status.active = true;
+    app.repeat_state = "context".into();
+    let first = real_track(&format!("{:0>22}", 921));
+    let last = real_track(&format!("{:0>22}", 922));
+    let playlist = "spotify:playlist:pl_repeat".to_owned();
+    assert!(app.start_local_collection_queue(
+        playlist.clone(),
+        vec![first.clone(), last.clone()],
+        0,
+        None,
+        &ctx,
+    ));
+
+    let repeat = rx.try_recv().unwrap();
+    assert_eq!(repeat.requests, local_player::repeat_requests("off"));
+    assert_eq!(rx.try_recv().unwrap().requests[0]["uri"], first.uri);
+    app.handle_local_event_with_ctx(
+        local_player::Event::Playback(PlaybackState {
+            track: Some(first.clone()),
+            context_uri: Some(first.uri.clone()),
+            is_playing: true,
+            repeat_state: "off".into(),
+            ..Default::default()
+        }),
+        Some(&ctx),
+    );
+    assert_eq!(app.repeat_state, "context");
+    assert_eq!(
+        app.active_collection_uri.as_deref(),
+        Some(playlist.as_str())
+    );
+
+    app.selected_playlist = None;
+    app.playlist_tracks.clear();
+    app.send_playback_action("next", &ctx);
+    assert_eq!(rx.try_recv().unwrap().requests[0]["uri"], last.uri);
+    app.handle_suppressed_queue_end(None, &ctx);
+    assert_eq!(
+        rx.try_recv().unwrap().requests,
+        local_player::repeat_requests("off")
+    );
+    assert_eq!(rx.try_recv().unwrap().requests[0]["uri"], first.uri);
+    assert_eq!(app.priority_queue, vec![last]);
+}
+
+#[test]
 fn connect_releases_collection_queue_to_spotify_unless_cleared() {
     let ctx = egui::Context::default();
     let (mut app, rx) = local_fixture(&ctx);

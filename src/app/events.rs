@@ -1082,11 +1082,14 @@ impl eframe::App for AurafyApp {
         } else if self.playback_idle
             && self.priority_auto_armed
             && self.use_local_for_play()
-            && !self.priority_queue.is_empty()
+            && self.repeat_state != "track"
+            && (!self.priority_queue.is_empty() || self.manages_collection_queue())
             && !recently_dispatched
         {
             self.priority_auto_armed = false;
-            let _ = self.play_next_priority_track(ctx);
+            if !self.play_next_priority_track(ctx) {
+                self.handle_suppressed_queue_end(None, ctx);
+            }
         } else if self.playback_idle
             && self.priority_auto_armed
             && !self.is_demo_mode()

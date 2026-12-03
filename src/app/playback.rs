@@ -524,9 +524,11 @@ impl AurafyApp {
                     self.playback_idle = state.is_idle;
                     self.playback_context_uri = state.context_uri.clone();
                     if let Some(uri) = state.context_uri.as_deref()
+                        && !uri.starts_with("spotify:track:")
                         && self.active_collection_uri.as_deref() != Some(uri)
                     {
                         self.active_collection_uri = None;
+                        self.collection_cycle.clear();
                     }
                 }
                 if self.local_status.active {
@@ -662,7 +664,9 @@ impl AurafyApp {
             };
         }
         self.shuffle_enabled = state.shuffle_state;
-        self.repeat_state = state.repeat_state;
+        if !self.use_local_for_play() || !self.manages_collection_queue() {
+            self.repeat_state = state.repeat_state;
+        }
         if let Some(volume) = state.volume_percent
             && self.volume_control.accepts_snapshot(volume, Instant::now())
         {
