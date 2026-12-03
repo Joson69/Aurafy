@@ -270,6 +270,8 @@ impl AurafyApp {
                                     ..Default::default()
                                 };
                                 self.priority_queue.clear();
+                                self.manual_queue_len = 0;
+                                self.queued_batch_len = 0;
                                 self.priority_dispatched = None;
                                 self.priority_auto_armed = false;
                                 self.suppress_upstream_queue = false;

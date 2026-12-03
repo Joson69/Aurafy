@@ -4278,6 +4278,44 @@ fn search_play_keeps_manual_entries_and_restores_spotify_queue() {
 }
 
 #[test]
+fn individual_additions_play_before_queued_batches_and_a_long_playlist() {
+    let ctx = egui::Context::default();
+    let (mut app, rx) = local_fixture(&ctx);
+    app.local_status.active = true;
+    let song = |id| real_track(&format!("{id:0>22}"));
+    let first = song(930);
+    let playlist_tail = song(931);
+    let batch_a = song(932);
+    let batch_b = song(933);
+    let next_a = song(934);
+    let next_b = song(935);
+    let playlist = std::iter::once(first)
+        .chain(std::iter::repeat_n(playlist_tail.clone(), 1001))
+        .collect();
+    assert!(app.start_local_collection_queue(
+        "spotify:playlist:long".into(),
+        playlist,
+        0,
+        None,
+        &ctx,
+    ));
+    let _ = rx.try_recv().unwrap();
+
+    app.queue_tracks_batch(vec![batch_a.clone()], &ctx);
+    app.add_to_queue(next_a.clone(), &ctx);
+    app.queue_tracks_batch(vec![batch_b.clone()], &ctx);
+    app.add_to_queue(next_b.clone(), &ctx);
+
+    for expected in [next_a, next_b, batch_a, batch_b, playlist_tail] {
+        app.send_playback_action("next", &ctx);
+        let job = rx.try_recv().unwrap();
+        assert_eq!(job.requests[0]["uri"], expected.uri);
+    }
+    assert_eq!(app.manual_queue_len, 0);
+    assert_eq!(app.queued_batch_len, 0);
+}
+
+#[test]
 fn local_playlist_repeat_wraps_the_original_collection_after_navigation() {
     let ctx = egui::Context::default();
     let (mut app, rx) = local_fixture(&ctx);

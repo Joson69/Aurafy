@@ -392,20 +392,14 @@ impl AurafyApp {
                 if let Some(idx) = play_priority
                     && idx < self.priority_queue.len()
                 {
-                    let track = self.priority_queue.remove(idx);
-                    if idx < self.manual_queue_len {
-                        self.manual_queue_len = self.manual_queue_len.saturating_sub(1);
-                    }
+                    let track = self.remove_priority_track(idx);
                     let collection = self.active_collection_uri.take();
                     self.dispatch_track_play(track, ctx);
                     self.active_collection_uri = collection;
                 } else if let Some(idx) = remove_priority
                     && idx < self.priority_queue.len()
                 {
-                    self.priority_queue.remove(idx);
-                    if idx < self.manual_queue_len {
-                        self.manual_queue_len = self.manual_queue_len.saturating_sub(1);
-                    }
+                    self.remove_priority_track(idx);
                 }
             });
     }
