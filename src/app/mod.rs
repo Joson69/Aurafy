@@ -562,6 +562,8 @@ pub(crate) struct AurafyApp {
     #[cfg(target_os = "windows")]
     pub(crate) display_changed_at: Option<Instant>,
     #[cfg(target_os = "windows")]
+    pub(crate) window_recovery_attempted: bool,
+    #[cfg(target_os = "windows")]
     pub(crate) desktop_instance: Option<desktop::Instance>,
     #[cfg(target_os = "windows")]
     pub(crate) smtc: Option<smtc::Controls>,
@@ -968,6 +970,8 @@ impl AurafyApp {
             #[cfg(target_os = "windows")]
             display_changed_at: None,
             #[cfg(target_os = "windows")]
+            window_recovery_attempted: false,
+            #[cfg(target_os = "windows")]
             desktop_instance: None,
             #[cfg(target_os = "windows")]
             smtc: None,
@@ -1071,6 +1075,10 @@ impl AurafyApp {
                     geometry.invalidate();
                     ctx.request_repaint();
                 }
+                if geometry.minimized() {
+                    self.window_recovery_attempted = false;
+                    return;
+                }
                 if let Some(changed) = self.display_changed_at {
                     let Some(ctx) = _ctx else {
                         return;
@@ -1080,18 +1088,36 @@ impl AurafyApp {
                         return;
                     }
                     self.display_changed_at = None;
-                    if geometry.collapsed()
-                        && let Some(placement) = self.config.window_placement
+                    self.window_recovery_attempted = false;
+                    if !geometry.collapsed() && ctx.input(|i| i.viewport().fullscreen != Some(true))
                     {
-                        geometry.restore(placement);
+                        geometry.fit_work_area(false);
                     }
                     geometry.invalidate();
                     ctx.request_repaint();
-                    return;
                 }
                 if geometry.collapsed() {
+                    // Windows can report the collapsed size after the mode switch
+                    // settles, including on the first restore from the taskbar.
+                    if let Some(ctx) = _ctx
+                        && !self.window_recovery_attempted
+                    {
+                        self.window_recovery_attempted = true;
+                        let placement = self
+                            .window_restore_pending
+                            .take()
+                            .or(self.config.window_placement);
+                        if placement.is_some_and(|saved| geometry.restore(saved)) {
+                            geometry.fit_work_area(false);
+                        } else {
+                            geometry.fit_work_area(true);
+                        }
+                        geometry.invalidate();
+                        ctx.request_repaint();
+                    }
                     return;
                 }
+                self.window_recovery_attempted = false;
             }
             if let Some(saved) = self.window_restore_pending {
                 let Some(geometry) = &self.window_geometry else {
@@ -1104,6 +1130,7 @@ impl AurafyApp {
                     return;
                 }
                 geometry.restore(saved);
+                geometry.fit_work_area(false);
                 self.window_restore_pending = None;
             }
             if let Some(saved) = self

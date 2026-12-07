@@ -113,8 +113,9 @@ mod windows {
         },
         System::Threading::{CreateEventW, CreateMutexW, SetEvent, WaitForSingleObject},
         UI::WindowsAndMessaging::{
-            GetClientRect, GetWindowPlacement, IsIconic, IsWindowVisible, KillTimer, PostMessageW,
-            SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNORMAL, SetTimer, SetWindowPlacement,
+            GetClientRect, GetWindowPlacement, GetWindowRect, IsIconic, IsWindowVisible, IsZoomed,
+            KillTimer, PostMessageW, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWNORMAL,
+            SWP_NOACTIVATE, SWP_NOZORDER, SetTimer, SetWindowPlacement, SetWindowPos,
             WINDOWPLACEMENT, WM_PAINT, WPF_RESTORETOMAXIMIZED,
         },
     };
@@ -134,6 +135,10 @@ mod windows {
         pub fn visible(&self) -> bool {
             // SAFETY: the owning App keeps this HWND alive.
             unsafe { IsWindowVisible(self.0 as _) != 0 }
+        }
+
+        pub fn minimized(&self) -> bool {
+            unsafe { IsIconic(self.0 as _) != 0 }
         }
 
         pub fn display_bounds(&self) -> Option<[i32; 8]> {
@@ -164,9 +169,47 @@ mod windows {
             let mut rect = RECT::default();
             unsafe {
                 self.visible()
-                    && IsIconic(self.0 as _) == 0
+                    && !self.minimized()
                     && GetClientRect(self.0 as _, &mut rect) != 0
                     && (rect.right - rect.left < 200 || rect.bottom - rect.top < 150)
+            }
+        }
+
+        pub fn fit_work_area(&self, recover_size: bool) {
+            if !self.visible() || self.minimized() || unsafe { IsZoomed(self.0 as _) } != 0 {
+                return;
+            }
+            let Some([_, _, _, _, left, top, right, bottom]) = self.display_bounds() else {
+                return;
+            };
+            let mut rect = RECT::default();
+            if right <= left
+                || bottom <= top
+                || unsafe { GetWindowRect(self.0 as _, &mut rect) } == 0
+            {
+                return;
+            }
+            let (width, height) = if recover_size {
+                (1440, 900)
+            } else {
+                (rect.right - rect.left, rect.bottom - rect.top)
+            };
+            let width = width.min(right - left);
+            let height = height.min(bottom - top);
+            let x = rect.left.clamp(left, right - width);
+            let y = rect.top.clamp(top, bottom - height);
+            if [x, y, x + width, y + height] != [rect.left, rect.top, rect.right, rect.bottom] {
+                unsafe {
+                    SetWindowPos(
+                        self.0 as _,
+                        std::ptr::null_mut(),
+                        x,
+                        y,
+                        width,
+                        height,
+                        SWP_NOACTIVATE | SWP_NOZORDER,
+                    );
+                }
             }
         }
 
@@ -486,7 +529,7 @@ mod windows {
         fn native_window_placement_survives_recreation_and_maximizing() {
             use windows_sys::{
                 Win32::UI::WindowsAndMessaging::{
-                    CreateWindowExW, DestroyWindow, WS_OVERLAPPEDWINDOW,
+                    CreateWindowExW, DestroyWindow, ShowWindow, WS_OVERLAPPEDWINDOW,
                 },
                 w,
             };
@@ -544,6 +587,31 @@ mod windows {
             assert_eq!(second.geometry().capture().unwrap(), maximized);
             assert!(second.geometry().restore(original));
             assert_eq!(second.geometry().capture().unwrap(), original);
+            let geometry = second.geometry();
+            let [_, _, _, _, left, top, right, _] = geometry.display_bounds().unwrap();
+            let width = right - left - 100;
+            unsafe {
+                SetWindowPos(
+                    second.0,
+                    std::ptr::null_mut(),
+                    left + 150,
+                    top,
+                    width,
+                    350,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                );
+            }
+            geometry.fit_work_area(false);
+            let mut rect = RECT::default();
+            assert_ne!(unsafe { GetWindowRect(second.0, &mut rect) }, 0);
+            assert_eq!(rect.right, right);
+            assert_eq!(rect.right - rect.left, width);
+            unsafe {
+                ShowWindow(second.0, SW_SHOWMINIMIZED);
+            }
+            geometry.fit_work_area(true);
+            assert!(geometry.minimized());
+            assert!(!geometry.collapsed());
             assert!(!second.geometry().restore(WindowPlacement {
                 normal_rect: [0, 0, -10, 0],
                 maximized: false

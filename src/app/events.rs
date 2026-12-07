@@ -1109,7 +1109,18 @@ impl eframe::App for AurafyApp {
             self.start_autoplay_continuation(ctx);
         }
 
-        if !self.window_state.hidden {
+        #[cfg(target_os = "windows")]
+        let drawable = self.window_geometry.as_ref().is_none_or(|geometry| {
+            let viewport = ctx.content_rect();
+            !self.window_recovery_attempted
+                && !geometry.minimized()
+                && !geometry.collapsed()
+                && viewport.width() >= 200.0
+                && viewport.height() >= 150.0
+        });
+        #[cfg(not(target_os = "windows"))]
+        let drawable = true;
+        if !self.window_state.hidden && drawable {
             self.artwork_cache.begin_frame();
             self.draw_player(ctx);
             self.draw_header(ctx);
