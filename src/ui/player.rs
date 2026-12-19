@@ -797,6 +797,15 @@ impl AurafyApp {
                         player_slider(ui, &mut self.progress, seek_rect.width(), "Seek")
                     })
                     .inner;
+                if self.duration_ms > 0
+                    && let Some(pos) = seek.hover_pos()
+                {
+                    // The slider thumb is inset by six points on either end.
+                    let fraction = ((pos.x - seek.rect.left() - 6.0) / (seek.rect.width() - 12.0))
+                        .clamp(0.0, 1.0);
+                    let seconds = (self.duration_ms as f32 * fraction / 1000.0) as u64;
+                    seek.clone().on_hover_text_at_pointer(format_time(seconds));
+                }
                 let seeking = seek.is_pointer_button_down_on();
                 let seek_finished = self.seek_interacting && !seeking;
                 self.seek_interacting = seeking;
