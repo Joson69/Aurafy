@@ -2284,7 +2284,7 @@ impl AurafyApp {
                     "More options",
                     false,
                 );
-                self.track_menu(ui, ctx, &more, track, i);
+                self.track_menu(&response, ctx, &more, track, i);
                 if !artist_clicked
                     && (response.double_clicked()
                         || (response.clicked()
@@ -2305,13 +2305,15 @@ impl AurafyApp {
 
     fn track_menu(
         &mut self,
-        _parent: &mut Ui,
+        row: &egui::Response,
         ctx: &egui::Context,
         button: &egui::Response,
         track: &Track,
         index: usize,
     ) {
-        egui::Popup::menu(button).show(|ui| {
+        let mut items = |ui: &mut Ui| {
+            ui.set_min_width(180.0);
+            ui.spacing_mut().interact_size.y = 32.0;
             if ui.button("Play now").clicked() {
                 self.play_table_track(track.clone(), index, ctx);
                 ui.close();
@@ -2376,7 +2378,11 @@ impl AurafyApp {
                 self.playlist_picker_anchor = Some(button.rect);
                 ui.close();
             }
-        });
+        };
+        egui::Popup::menu(button).show(&mut items);
+        egui::Popup::context_menu(row)
+            .id(row.id.with(("track-menu", index, &track.uri)))
+            .show(items);
     }
 
     pub(crate) fn draw_playlist_picker(&mut self, ctx: &egui::Context) {
