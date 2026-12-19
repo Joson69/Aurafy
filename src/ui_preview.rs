@@ -4378,3 +4378,44 @@ fn replacing_spotify_session_drops_old_replies_and_clears_requests() {
     assert!(!app.playlist_creation_in_progress);
     assert!(!app.search_loading);
 }
+
+#[test]
+fn manual_queue_order_survives_replacing_the_playlist_tail() {
+    let ctx = egui::Context::default();
+    let (mut app, _rx) = local_fixture(&ctx);
+    let song = |n: usize| real_track(&format!("{n:022}"));
+    app.queue_priority_tracks(&[song(1), song(1)]);
+    app.request_play_next(song(2));
+    assert_eq!(app.priority_queue, [song(2), song(1), song(1)]);
+    app.move_queue_item(0, 2);
+    app.move_queue_item(88, 0);
+    app.priority_queue.push(song(3));
+    assert!(app.start_local_collection_queue(
+        "playlist".into(),
+        vec![song(4), song(5)],
+        0,
+        None,
+        &ctx
+    ));
+    assert_eq!(app.priority_queue, [song(1), song(1), song(2), song(5)]);
+    app.move_queue_item(0, 3);
+    assert_eq!(app.priority_queue[0], song(1));
+    app.move_queue_item(3, 0);
+    assert_eq!(app.manual_queue_len, 4);
+    assert_eq!(app.priority_queue, [song(5), song(1), song(1), song(2)]);
+}
+
+#[test]
+fn queue_limit_does_not_claim_success_or_replace_the_first_song() {
+    let ctx = egui::Context::default();
+    let (mut app, _rx) = local_fixture(&ctx);
+    let first = real_track("1234567890123456789012");
+    app.queue_priority_tracks(&vec![first.clone(); 1000]);
+    let extra = real_track("9876543210987654321098");
+    app.request_play_next(extra.clone());
+    app.add_to_queue(extra, &ctx);
+    assert_eq!(app.status_message, "Queue is full");
+    assert_eq!(app.manual_queue_len, 1000);
+    assert_eq!(app.priority_queue.len(), 1000);
+    assert_eq!(app.priority_queue[0], first);
+}
