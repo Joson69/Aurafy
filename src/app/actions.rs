@@ -926,6 +926,38 @@ impl AurafyApp {
         self.priority_queue.splice(insert_at..insert_at, added);
     }
 
+    pub(crate) fn request_play_next(&mut self, track: Track) {
+        if !self.is_demo_mode() && spotify::validate_track_uri(&track.uri).is_err() {
+            self.set_status("This track cannot be queued");
+            return;
+        }
+        if self.priority_queue.len() >= 1000 {
+            self.set_status("Queue is full");
+            return;
+        }
+        self.queue_cleared_by_user = false;
+        self.manual_queue_len = self.manual_queue_len.min(self.priority_queue.len()) + 1;
+        self.set_status(format!("Playing next: {}", track.name));
+        self.priority_queue.insert(0, track);
+    }
+
+    pub(crate) fn move_queue_item(&mut self, from: usize, to: usize) {
+        if from == to || from >= self.priority_queue.len() || to >= self.priority_queue.len() {
+            return;
+        }
+        // Keep manually queued tracks contiguous. A playlist item moved into
+        // the manual group becomes an explicit request too.
+        if from < self.manual_queue_len && to >= self.manual_queue_len {
+            self.set_status("Keep added songs before the playlist");
+            return;
+        }
+        if from >= self.manual_queue_len && to < self.manual_queue_len {
+            self.manual_queue_len += 1;
+        }
+        let track = self.priority_queue.remove(from);
+        self.priority_queue.insert(to, track);
+    }
+
     pub(crate) fn clear_up_next_queue(&mut self) -> String {
         let cleared_priority = self.priority_queue.len();
         self.priority_queue.clear();
