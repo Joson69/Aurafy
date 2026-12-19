@@ -1,5 +1,11 @@
 use super::*;
 
+struct QueueDrag {
+    index: usize,
+    uri: String,
+    length: usize,
+}
+
 impl AurafyApp {
     fn device_picker(&mut self, ctx: &egui::Context, button: &egui::Response) {
         let colours = appearance::palette(ctx);
@@ -282,7 +288,7 @@ impl AurafyApp {
                                     )
                                     .frame(false),
                                 )
-                                .on_hover_text("Clear Up next queue")
+                                .on_hover_text("Clear upcoming songs in Aurafy. Other devices keep their own queue.")
                                 .clicked()
                             {
                                 let _ = self.clear_up_next_queue();
@@ -415,8 +421,43 @@ impl AurafyApp {
         priority_index: Option<usize>,
     ) -> Option<bool> {
         let colours = appearance::palette(ctx);
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 68.0), Sense::click());
+        let (rect, response) = ui.allocate_exact_size(
+            Vec2::new(ui.available_width(), 68.0),
+            if priority_index.is_some() {
+                Sense::click_and_drag()
+            } else {
+                Sense::click()
+            },
+        );
+        if let Some(index) = priority_index {
+            if response.drag_started() {
+                response.dnd_set_drag_payload(QueueDrag {
+                    index,
+                    uri: track.uri.clone(),
+                    length: self.priority_queue.len(),
+                });
+            }
+            if let Some(source) = response.dnd_hover_payload::<QueueDrag>() {
+                let y = if source.index < index {
+                    rect.bottom()
+                } else {
+                    rect.top()
+                };
+                ui.painter()
+                    .hline(rect.x_range(), y, Stroke::new(2.0, colours.green));
+            }
+            if let Some(source) = response.dnd_release_payload::<QueueDrag>()
+                && self.priority_queue.len() == source.length
+                && self
+                    .priority_queue
+                    .get(source.index)
+                    .is_some_and(|item| item.uri == source.uri)
+            {
+                self.move_queue_item(source.index, index);
+                ctx.request_repaint();
+                return None;
+            }
+        }
         if response.hovered() {
             ui.painter().rect_filled(rect, 8.0, colours.hover);
         }
@@ -449,6 +490,7 @@ impl AurafyApp {
                 },
             );
             remove_clicked = rm_resp
+                .on_hover_text("Remove from queue")
                 .on_hover_cursor(egui::CursorIcon::PointingHand)
                 .clicked();
         }
@@ -468,10 +510,11 @@ impl AurafyApp {
             14.0,
             (rect.width() - text_trim).max(20.0),
         );
-        if response.hovered() && !artist_clicked {
+        if response.hovered() && !artist_clicked && priority_index.is_some() {
             response
                 .clone()
-                .on_hover_text(format!("{} — {}", track.name, track.artist));
+                .on_hover_and_drag_cursor(egui::CursorIcon::Grab)
+                .on_hover_text("Drag to reorder");
         }
         if remove_clicked {
             return Some(false);
