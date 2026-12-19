@@ -2316,6 +2316,15 @@ impl AurafyApp {
                 self.play_table_track(track.clone(), index, ctx);
                 ui.close();
             }
+            if (self.is_demo_mode() || self.is_connected() || self.use_local_playback())
+                && ui
+                    .button("Play next")
+                    .on_hover_text("Put first in Aurafy’s queue")
+                    .clicked()
+            {
+                self.request_play_next(track.clone());
+                ui.close();
+            }
             if ui.button("Add to queue").clicked() {
                 self.add_to_queue(track.clone(), ctx);
                 ui.close();
