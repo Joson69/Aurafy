@@ -986,6 +986,10 @@ impl AurafyApp {
         if self.priority_queue.is_empty() {
             return false;
         }
+        if self.autoplay_pending {
+            self.autoplay_pending = false;
+            self.autoplay_generation = self.autoplay_generation.wrapping_add(1);
+        }
         let next = self.priority_queue.remove(0);
         self.manual_queue_len = self.manual_queue_len.saturating_sub(1);
         self.priority_dispatched = Some((next.uri.clone(), Instant::now()));
@@ -1047,6 +1051,15 @@ impl AurafyApp {
             .map(|t| t.uri.clone())
             .collect();
         seen_uris.insert(seed.uri.clone());
+        // Tracks explicitly saved from the current artist add relevant candidates
+        // without a new web request.
+        let favourites: Vec<_> = self
+            .saved_tracks
+            .iter()
+            .filter(|t| !seed.artist.is_empty() && t.artist.eq_ignore_ascii_case(&seed.artist))
+            .take(30)
+            .cloned()
+            .collect();
 
         #[cfg(not(test))]
         {
@@ -1091,40 +1104,8 @@ impl AurafyApp {
                         {
                             lists.push(page.items);
                         }
-                        let mut combined = Vec::new();
-                        let mut artist_counts: std::collections::HashMap<String, usize> =
-                            std::collections::HashMap::new();
-                        let max_len = lists.iter().map(Vec::len).max().unwrap_or(0);
-                        'outer: for idx in 0..max_len {
-                            for list in &lists {
-                                let Some(track) = list.get(idx) else {
-                                    continue;
-                                };
-                                if track.uri.is_empty()
-                                    || spotify::validate_track_uri(&track.uri).is_err()
-                                    || !seen_uris.insert(track.uri.clone())
-                                {
-                                    continue;
-                                }
-                                let primary_artist = track
-                                    .artist_names
-                                    .first()
-                                    .map(String::as_str)
-                                    .unwrap_or_else(|| {
-                                        track.artist.split(',').next().unwrap_or("").trim()
-                                    })
-                                    .to_lowercase();
-                                let count = artist_counts.entry(primary_artist).or_insert(0);
-                                if *count >= 2 {
-                                    continue;
-                                }
-                                *count += 1;
-                                combined.push(track.clone());
-                                if combined.len() >= 20 {
-                                    break 'outer;
-                                }
-                            }
-                        }
+                        lists.push(favourites);
+                        let combined = autoplay_order(&seed, &lists, seen_uris);
                         (Some(token), Ok(combined))
                     }
                     Err(error) => (None, Err(error)),
@@ -1138,7 +1119,7 @@ impl AurafyApp {
             });
         }
         #[cfg(test)]
-        let _ = (token, generation, seed, seen_uris, ctx);
+        let _ = (token, generation, seed, favourites, seen_uris, ctx);
     }
 
     pub(crate) fn append_queue_preview(&mut self, incoming: &[Track]) {
@@ -1379,4 +1360,76 @@ impl AurafyApp {
             self.set_status(format!("Shuffling {count} tracks"));
         }
     }
+}
+
+// Preserve the source order within each round. Hold a second song from an
+// artist until every artist has had a turn, then avoid consecutive repeats.
+fn autoplay_order(seed: &Track, lists: &[Vec<Track>], mut seen: HashSet<String>) -> Vec<Track> {
+    fn artist(t: &Track) -> String {
+        t.artist_names
+            .first()
+            .map(String::as_str)
+            .unwrap_or_else(|| t.artist.split(',').next().unwrap_or_default())
+            .trim()
+            .to_lowercase()
+    }
+    let mut recordings = HashSet::new();
+    let key = |t: &Track| (artist(t), t.name.trim().to_lowercase());
+    recordings.insert(key(seed));
+    let mut pool = Vec::new();
+    for i in 0..lists.iter().map(Vec::len).max().unwrap_or_default() {
+        for t in lists.iter().filter_map(|list| list.get(i)) {
+            if spotify::validate_track_uri(&t.uri).is_ok()
+                && seen.insert(t.uri.clone())
+                && recordings.insert(key(t))
+            {
+                pool.push((artist(t), t));
+            }
+        }
+    }
+    let mut counts = HashMap::<String, usize>::new();
+    let mut last = artist(seed);
+    let mut result = Vec::new();
+    while result.len() < 20 {
+        let Some((index, _)) = pool
+            .iter()
+            .enumerate()
+            .filter(|(_, (a, _))| counts.get(a).copied().unwrap_or(0) < 2)
+            .min_by_key(|(_, (a, _))| (a == &last, counts.get(a).copied().unwrap_or(0)))
+        else {
+            break;
+        };
+        let (a, t) = pool.remove(index);
+        *counts.entry(a.clone()).or_default() += 1;
+        last = a;
+        result.push(t.clone());
+    }
+    result
+}
+
+#[test]
+fn autoplay_spaces_artists_and_skips_duplicate_recordings_and_recent_songs() {
+    let song = |id: usize, artist: &str, title: &str| Track {
+        name: title.into(),
+        artist: artist.into(),
+        uri: format!("spotify:track:{id:022}"),
+        ..Default::default()
+    };
+    let seed = song(0, "A", "Intro");
+    let a = song(1, "A", "Second");
+    let b = song(2, "B", "First");
+    let recent = song(3, "C", "Already played");
+    let c = song(4, "C", "New");
+    let lists = [vec![
+        a.clone(),
+        b.clone(),
+        song(5, "b", "FIRST"),
+        recent.clone(),
+        c.clone(),
+        song(6, "A", "Intro"),
+    ]];
+    assert_eq!(
+        autoplay_order(&seed, &lists, HashSet::from([recent.uri])),
+        vec![b, a, c]
+    );
 }
