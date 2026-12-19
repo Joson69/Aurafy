@@ -106,9 +106,20 @@ impl AurafyApp {
     pub(crate) fn draw_sidebar(&mut self, ctx: &egui::Context) {
         let colours = appearance::palette(ctx);
         let lang = self.config.language;
-        SidePanel::left("sidebar")
-            .exact_width(216.0)
-            .resizable(false)
+        // Keep the expanded width stored separately while the queue needs space.
+        let rail = self.show_queue && ctx.available_rect().width() < 1240.0;
+        let panel = if rail {
+            SidePanel::left("library-rail")
+                .exact_width(76.0)
+                .resizable(false)
+        } else {
+            SidePanel::left("sidebar")
+                .default_width(272.0)
+                .width_range(216.0..=if self.show_queue { 310.0 } else { 400.0 })
+                .resizable(true)
+        };
+        panel
+            .show_separator_line(true)
             .frame(Frame::new().fill(colours.panel).inner_margin(Margin {
                 left: 14,
                 right: 14,
@@ -143,12 +154,14 @@ impl AurafyApp {
                             .max_height(list_rect.height())
                             .show(ui, |ui| {
                                 ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new(i18n::tr(lang, i18n::Text::Collection))
-                                            .size(10.0)
-                                            .strong()
-                                            .color(colours.muted),
-                                    );
+                                    if !rail {
+                                        ui.label(
+                                            RichText::new(i18n::tr(lang, i18n::Text::Collection))
+                                                .size(10.0)
+                                                .strong()
+                                                .color(colours.muted),
+                                        );
+                                    }
                                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                                         if icon_button(
                                             ui,
@@ -190,7 +203,7 @@ impl AurafyApp {
                                     let (rect, response) = ui.allocate_exact_size(
                                         Vec2::new(
                                             ui.available_width(),
-                                            if self.config.display.compact_sidebar {
+                                            if !rail && self.config.display.compact_sidebar {
                                                 30.0
                                             } else {
                                                 48.0
@@ -209,7 +222,7 @@ impl AurafyApp {
                                             },
                                         );
                                     }
-                                    if !self.config.display.compact_sidebar {
+                                    if rail || !self.config.display.compact_sidebar {
                                         let art = Rect::from_min_size(
                                             rect.min + Vec2::new(7.0, 6.0),
                                             Vec2::splat(36.0),
@@ -222,35 +235,38 @@ impl AurafyApp {
                                             ctx,
                                         );
                                     }
-                                    let text_x = if self.config.display.compact_sidebar {
-                                        9.0
-                                    } else {
-                                        53.0
-                                    };
-                                    text(
-                                        ui,
-                                        rect.min + Vec2::new(text_x, 8.0),
-                                        &playlist.name,
-                                        12.5,
-                                        colours.text,
-                                        rect.width() - text_x - 7.0,
-                                    );
-                                    if !self.config.display.compact_sidebar {
-                                        let sub = if playlist.total_items > 0 {
-                                            format!("Playlist · {} songs", playlist.total_items)
+                                    if !rail {
+                                        let text_x = if self.config.display.compact_sidebar {
+                                            9.0
                                         } else {
-                                            "Playlist".into()
+                                            53.0
                                         };
                                         text(
                                             ui,
-                                            rect.min + Vec2::new(53.0, 27.0),
-                                            &sub,
-                                            10.5,
-                                            colours.muted,
+                                            rect.min + Vec2::new(text_x, 8.0),
+                                            &playlist.name,
+                                            12.5,
+                                            colours.text,
                                             rect.width() - text_x - 7.0,
                                         );
+                                        if !self.config.display.compact_sidebar {
+                                            let sub = if playlist.total_items > 0 {
+                                                format!("Playlist · {} songs", playlist.total_items)
+                                            } else {
+                                                "Playlist".into()
+                                            };
+                                            text(
+                                                ui,
+                                                rect.min + Vec2::new(53.0, 27.0),
+                                                &sub,
+                                                10.5,
+                                                colours.muted,
+                                                rect.width() - text_x - 7.0,
+                                            );
+                                        }
                                     }
                                     if response
+                                        .on_hover_text(&playlist.name)
                                         .on_hover_cursor(egui::CursorIcon::PointingHand)
                                         .clicked()
                                     {
@@ -303,15 +319,17 @@ impl AurafyApp {
             kind,
             color,
         );
-        text(
-            ui,
-            rect.min + Vec2::new(44.0, 12.0),
-            label,
-            13.5,
-            color,
-            rect.width() - 50.0,
-        );
-        if response.clicked() {
+        if rect.width() > 64.0 {
+            text(
+                ui,
+                rect.min + Vec2::new(44.0, 12.0),
+                label,
+                13.5,
+                color,
+                rect.width() - 50.0,
+            );
+        }
+        if response.on_hover_text(label).clicked() {
             self.navigate(page, ctx);
         }
     }
