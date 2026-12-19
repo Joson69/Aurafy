@@ -4419,3 +4419,49 @@ fn queue_limit_does_not_claim_success_or_replace_the_first_song() {
     assert_eq!(app.priority_queue.len(), 1000);
     assert_eq!(app.priority_queue[0], first);
 }
+
+#[test]
+fn manual_track_wins_while_autoplay_is_in_flight() {
+    let ctx = egui::Context::default();
+    let (mut app, rx) = local_fixture(&ctx);
+    app.local_status.active = true;
+    let manual = real_track("1234567890123456789012");
+    let other = real_track("9876543210987654321098");
+    app.autoplay_pending = true;
+    app.request_play_next(manual.clone());
+    app.tx
+        .send(AppEvent::AutoplayLoaded {
+            generation: app.autoplay_generation,
+            result: Ok(vec![other.clone(), manual.clone()]),
+            token: None,
+        })
+        .unwrap();
+    app.handle_events(&ctx);
+    assert_eq!(rx.try_recv().unwrap().requests[0]["uri"], manual.uri);
+    assert_eq!(app.priority_queue, [other]);
+    assert_eq!(app.manual_queue_len, 0);
+}
+
+#[test]
+#[ignore = "Manual layout review at native window sizes"]
+fn render_responsive_playlist() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("target/ui-previews");
+    fs::create_dir_all(&dir).unwrap();
+    for (w, h, queue) in [(1080, 680, true), (1440, 900, false), (1440, 900, true)] {
+        let ctx = egui::Context::default();
+        let mut app = fixture(&ctx);
+        app.page = Page::Library;
+        app.show_queue = queue;
+        app.playlists[0].name = "Songs for the Long Train Ride Home".into();
+        app.selected_playlist = Some(app.playlists[0].clone());
+        app.playlist_tracks = app.recent_tracks.clone();
+        app.playlist_tracks[1].name = "This Must Be the Place (Naive Melody)".into();
+        app.playlist_tracks[1].artist = "Talking Heads".into();
+        app.playlist_tracks[1].artist_names.clear();
+        let requests = app.recent_tracks[1..4].to_vec();
+        app.queue_priority_tracks(&requests);
+        render_app(&mut app, &ctx, w, h)
+            .save(dir.join(format!("library-{w}-{queue}.png")))
+            .unwrap();
+    }
+}
