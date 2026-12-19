@@ -165,10 +165,14 @@ mod tests {
     use super::*;
     #[test]
     fn startup_command_quotes_paths_and_tray_is_explicit() {
-        let path = Path::new("C:\\Music apps\\Aurafy\\aurafy.exe");
+        // Path::is_absolute follows the test host's path syntax.
+        #[cfg(windows)]
+        let path = Path::new(r"C:\Music apps\Aurafy\aurafy.exe");
+        #[cfg(not(windows))]
+        let path = Path::new("/Music apps/Aurafy/aurafy.exe");
         assert_eq!(
             command(path, false).unwrap(),
-            "\"C:\\Music apps\\Aurafy\\aurafy.exe\" --windows-startup"
+            format!(r#""{}" --windows-startup"#, path.display())
         );
         assert!(command(path, true).unwrap().ends_with(" --start-in-tray"));
         assert!(command(Path::new("relative.exe"), false).is_err());
