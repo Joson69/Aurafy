@@ -529,7 +529,7 @@ impl AurafyApp {
                     ui,
                     r.min + Vec2::new(69.0, 18.0),
                     title,
-                    13.5,
+                    16.0,
                     colours.text,
                     width - 80.0,
                 );
@@ -537,7 +537,7 @@ impl AurafyApp {
                     ui,
                     r.min + Vec2::new(69.0, 42.0),
                     &sub,
-                    11.0,
+                    13.0,
                     colours.muted,
                     width - 80.0,
                 );
@@ -626,7 +626,7 @@ impl AurafyApp {
 
     fn home_playlists(&mut self, ui: &mut Ui, ctx: &egui::Context) {
         let colours = appearance::palette(ctx);
-        let cols = if ui.available_width() >= 760.0 { 4 } else { 2 };
+        let cols = ((ui.available_width() / 252.0) as usize).clamp(2, 4);
         let width = (ui.available_width() - 8.0 * (cols - 1) as f32) / cols as f32;
         let playlists: Vec<_> = self.playlists.iter().take(cols * 2).cloned().collect();
         for row in playlists.chunks(cols) {
@@ -662,13 +662,21 @@ impl AurafyApp {
                             .is_some_and(|pos| rect.contains(pos))
                     });
                     let show_play = hovered || playing;
-                    text(
-                        ui,
-                        rect.min + Vec2::new(64.0, 20.0),
-                        &playlist.name,
-                        12.5,
+                    let mut job = LayoutJob::simple(
+                        playlist.name.clone(),
+                        player_font(15.0, true),
                         colours.text,
-                        width - if show_play { 108.0 } else { 72.0 },
+                        (width - 108.0).max(1.0),
+                    );
+                    job.wrap.max_rows = 2;
+                    let title = ui.fonts_mut(|f| f.layout_job(job));
+                    if title.elided {
+                        response.clone().on_hover_text(&playlist.name);
+                    }
+                    ui.painter().galley(
+                        Pos2::new(rect.left() + 64.0, rect.center().y - title.size().y * 0.5),
+                        title,
+                        colours.text,
                     );
                     let play_clicked = show_play
                         && playlist_play_at(
