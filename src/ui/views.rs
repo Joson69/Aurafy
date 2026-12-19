@@ -1689,7 +1689,7 @@ impl AurafyApp {
             if ui
                 .add(
                     egui::Button::new(
-                        RichText::new("← Back to your library")
+                        RichText::new("Back to your library")
                             .size(12.0)
                             .color(colours.muted),
                     )
@@ -1703,7 +1703,8 @@ impl AurafyApp {
             ui.add_space(6.0);
             let total_ms: u64 = self.playlist_tracks.iter().map(|t| t.duration_ms).sum();
             ui.horizontal(|ui| {
-                let (art, _) = ui.allocate_exact_size(Vec2::splat(132.0), Sense::hover());
+                let cover_size = (ui.available_width() * 0.19).clamp(105.0, 180.0);
+                let (art, _) = ui.allocate_exact_size(Vec2::splat(cover_size), Sense::hover());
                 self.art(ui, art, playlist.image_url.as_deref(), &playlist.name, ctx);
                 ui.add_space(6.0);
                 ui.vertical(|ui| {
@@ -1714,7 +1715,20 @@ impl AurafyApp {
                             .strong()
                             .color(colours.green),
                     );
-                    ui.label(RichText::new(&playlist.name).font(player_font(30.0, true)));
+                    let size = (ui.available_width() * 0.06).clamp(28.0, 46.0);
+                    let mut title = LayoutJob::simple(
+                        playlist.name.clone(),
+                        player_font(size, true),
+                        colours.text,
+                        ui.available_width(),
+                    );
+                    title.wrap.max_rows = 2;
+                    let galley = ui.fonts_mut(|fonts| fonts.layout_job(title));
+                    let (bounds, label) = ui.allocate_exact_size(galley.size(), Sense::hover());
+                    if galley.elided {
+                        label.on_hover_text(&playlist.name);
+                    }
+                    ui.painter().galley(bounds.min, galley, colours.text);
                     let mut meta = format!("{} · {} songs", playlist.owner, playlist.total_items);
                     if total_ms > 0 {
                         let mins = (total_ms / 60_000).max(1);
@@ -1724,14 +1738,22 @@ impl AurafyApp {
                             meta.push_str(&format!(" · {mins} min"));
                         }
                     }
-                    ui.label(RichText::new(meta).size(12.5).color(colours.muted));
+                    ui.add(
+                        egui::Label::new(RichText::new(&meta).size(14.0).color(colours.muted))
+                            .truncate(),
+                    )
+                    .on_hover_text(meta);
                     if !playlist.description.is_empty() {
                         ui.add_space(4.0);
-                        ui.label(
-                            RichText::new(&playlist.description)
-                                .size(12.0)
-                                .color(colours.muted),
-                        );
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(&playlist.description)
+                                    .size(14.0)
+                                    .color(colours.muted),
+                            )
+                            .truncate(),
+                        )
+                        .on_hover_text(&playlist.description);
                     }
                 });
             });
