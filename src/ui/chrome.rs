@@ -206,7 +206,7 @@ impl AurafyApp {
                                             if !rail && self.config.display.compact_sidebar {
                                                 30.0
                                             } else {
-                                                48.0
+                                                60.0
                                             },
                                         ),
                                         Sense::click(),
@@ -224,7 +224,7 @@ impl AurafyApp {
                                     }
                                     if rail || !self.config.display.compact_sidebar {
                                         let art = Rect::from_min_size(
-                                            rect.min + Vec2::new(7.0, 6.0),
+                                            rect.min + Vec2::new(7.0, 12.0),
                                             Vec2::splat(36.0),
                                         );
                                         self.art(
@@ -241,15 +241,29 @@ impl AurafyApp {
                                         } else {
                                             53.0
                                         };
-                                        text(
-                                            ui,
-                                            rect.min + Vec2::new(text_x, 8.0),
-                                            &playlist.name,
-                                            12.5,
+                                        let compact = self.config.display.compact_sidebar;
+                                        let width = (rect.width() - text_x - 7.0).max(1.0);
+                                        let mut job = LayoutJob::simple(
+                                            playlist.name.clone(),
+                                            FontId::proportional(15.0),
                                             colours.text,
-                                            rect.width() - text_x - 7.0,
+                                            width,
                                         );
-                                        if !self.config.display.compact_sidebar {
+                                        job.wrap.max_rows = if compact { 1 } else { 2 };
+                                        let name = ui.fonts_mut(|fonts| fonts.layout_job(job));
+                                        // Give the second line to a long title before showing metadata.
+                                        let subtitle = !compact && name.rows.len() == 1;
+                                        let y = if subtitle {
+                                            rect.top() + 9.0
+                                        } else {
+                                            rect.center().y - name.size().y / 2.0
+                                        };
+                                        ui.painter().galley(
+                                            Pos2::new(rect.left() + text_x, y),
+                                            name,
+                                            colours.text,
+                                        );
+                                        if subtitle {
                                             let sub = if playlist.total_items > 0 {
                                                 format!("Playlist · {} songs", playlist.total_items)
                                             } else {
@@ -257,11 +271,11 @@ impl AurafyApp {
                                             };
                                             text(
                                                 ui,
-                                                rect.min + Vec2::new(53.0, 27.0),
+                                                rect.min + Vec2::new(text_x, 32.0),
                                                 &sub,
-                                                10.5,
+                                                13.0,
                                                 colours.muted,
-                                                rect.width() - text_x - 7.0,
+                                                width,
                                             );
                                         }
                                     }
@@ -324,7 +338,7 @@ impl AurafyApp {
                 ui,
                 rect.min + Vec2::new(44.0, 12.0),
                 label,
-                13.5,
+                16.0,
                 color,
                 rect.width() - 50.0,
             );
