@@ -41,6 +41,11 @@ impl AurafyApp {
                         SettingsTab::General,
                     ),
                     (
+                        i18n::tr(lang, i18n::Text::TabAppearance),
+                        Page::Settings,
+                        SettingsTab::Appearance,
+                    ),
+                    (
                         i18n::tr(lang, i18n::Text::SleepTimer),
                         Page::Settings,
                         SettingsTab::Listening,
@@ -58,6 +63,13 @@ impl AurafyApp {
                     }
                 }
                 ui.separator();
+                if account_action(ui, i18n::tr(lang, i18n::Text::ConnectToDevice)).clicked() {
+                    self.device_picker_open = true;
+                    if self.is_connected() {
+                        self.load_devices(ctx);
+                    }
+                    ui.close();
+                }
                 let mut background = !self.config.quit_on_close;
                 if ui
                     .checkbox(
