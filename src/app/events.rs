@@ -117,6 +117,17 @@ impl AurafyApp {
                     if self.queue_cleared_by_user {
                         continue;
                     }
+                    // Manual requests can arrive while the web search is pending.
+                    if !self.priority_queue.is_empty() {
+                        if let Ok(tracks) = result {
+                            let requested: HashSet<_> =
+                                self.priority_queue.iter().map(|t| t.uri.clone()).collect();
+                            self.priority_queue
+                                .extend(tracks.into_iter().filter(|t| !requested.contains(&t.uri)));
+                        }
+                        self.play_next_priority_track(ctx);
+                        continue;
+                    }
                     match result {
                         Ok(mut tracks) if !tracks.is_empty() => {
                             let first = tracks.remove(0);
