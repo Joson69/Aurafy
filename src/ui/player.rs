@@ -270,7 +270,7 @@ impl AurafyApp {
                 ui.add_space(5.0);
                 let current = self.current_track.clone();
                 let _ = self.queue_row(ui, ctx, &current, true, None);
-                ui.add_space(22.0);
+                ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let queue_title = if self.repeat_state == "track" {
                         "AFTER SONG REPEAT"
@@ -288,7 +288,7 @@ impl AurafyApp {
                                     )
                                     .frame(false),
                                 )
-                                .on_hover_text("Clear upcoming songs in Aurafy. Other devices keep their own queue.")
+                                .on_hover_text("Clear in Aurafy only")
                                 .clicked()
                             {
                                 let _ = self.clear_up_next_queue();
@@ -315,24 +315,6 @@ impl AurafyApp {
                     }
                 });
                 let manual_len = self.manual_queue_len.min(self.priority_queue.len());
-                let collection_len = self.priority_queue.len().saturating_sub(manual_len);
-                if !self.priority_queue.is_empty() {
-                    ui.add_space(6.0);
-                    let label = if manual_len > 0 && collection_len > 0 {
-                        if self.active_collection_uri.is_some() {
-                            format!("Queued next ({manual_len}) · Next from playlist")
-                        } else {
-                            format!("Queued next ({manual_len}) · Autoplay")
-                        }
-                    } else if manual_len > 0 {
-                        format!("Queued next ({manual_len})")
-                    } else if self.active_collection_uri.is_some() {
-                        "Next from playlist".to_owned()
-                    } else {
-                        "Autoplay".to_owned()
-                    };
-                    ui.label(RichText::new(label).size(13.0).color(colours.muted));
-                }
                 if let Some(timer) = &self.sleep_timer {
                     let sleep_text = match timer {
                         crate::preferences::SleepTimer::Deadline(deadline) => {
@@ -355,7 +337,29 @@ impl AurafyApp {
                 }
                 ui.add_space(5.0);
                 let priority_len = self.priority_queue.len();
-                let count = priority_len + self.queue.len();
+                let track_count = priority_len + self.queue.len();
+                // Interleave section labels without materializing the whole queue.
+                let mut headers = Vec::with_capacity(3);
+                if manual_len > 0 {
+                    headers.push((0, "Added by you"));
+                }
+                if priority_len > manual_len {
+                    let source = if self.active_collection_uri.is_some() {
+                        "From collection"
+                    } else {
+                        "Autoplay"
+                    };
+                    headers.push((manual_len + headers.len(), source));
+                }
+                if !self.queue.is_empty() {
+                    let source = if self.is_demo_mode() {
+                        "Demo queue"
+                    } else {
+                        "From Spotify"
+                    };
+                    headers.push((priority_len + headers.len(), source));
+                }
+                let count = track_count + headers.len();
                 let mut remove_priority = None;
                 let mut play_priority = None;
                 if count == 0 {
@@ -370,7 +374,30 @@ impl AurafyApp {
                         68.0,
                         count,
                         |ui, rows| {
-                            for i in rows {
+                            for row in rows {
+                                if let Some((_, label)) =
+                                    headers.iter().find(|(pos, _)| *pos == row)
+                                {
+                                    let (rect, _) = ui.allocate_exact_size(
+                                        Vec2::new(ui.available_width(), 68.0),
+                                        Sense::hover(),
+                                    );
+                                    ui.painter().hline(
+                                        rect.x_range(),
+                                        rect.top() + 10.0,
+                                        Stroke::new(1.0, colours.border),
+                                    );
+                                    text_with_font(
+                                        ui,
+                                        rect.min + Vec2::new(4.0, 30.0),
+                                        label,
+                                        player_font(16.0, true),
+                                        colours.text,
+                                        rect.width() - 8.0,
+                                    );
+                                    continue;
+                                }
+                                let i = row - headers.iter().filter(|(pos, _)| *pos < row).count();
                                 if i < priority_len {
                                     if let Some(track) = self.priority_queue.get(i).cloned()
                                         && let Some(action) =
