@@ -658,7 +658,45 @@ fn text_with_font(ui: &Ui, position: Pos2, value: &str, font: FontId, color: Col
     job.wrap.break_anywhere = true;
     job.wrap.overflow_character = Some('…');
     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+    if galley.elided && !value.is_empty() {
+        let hit = Rect::from_min_size(position, galley.size());
+        if ui.rect_contains_pointer(hit) {
+            ui.interact(
+                hit,
+                ui.id()
+                    .with(("full-label", position.x.to_bits(), position.y.to_bits())),
+                Sense::hover(),
+            )
+            .on_hover_text(value);
+        }
+    }
     ui.painter().galley(position, galley, color);
+}
+
+// A single tinted mesh keeps the panel readable without sampling or blurring the desktop.
+fn panel_sheen(ui: &Ui, colours: &appearance::Palette) {
+    let rect = ui.max_rect().expand2(Vec2::new(10.0, 10.0));
+    if !rect.is_finite() || !colours.dark || colours.panel == Color32::BLACK {
+        return;
+    }
+    let mut mesh = egui::Mesh::default();
+    for (pos, alpha) in [
+        (rect.left_top(), 13),
+        (rect.right_top(), 5),
+        (rect.right_bottom(), 0),
+        (rect.left_bottom(), 2),
+    ] {
+        mesh.colored_vertex(pos, Color32::from_white_alpha(alpha));
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(0, 2, 3);
+    ui.painter().add(mesh);
+    ui.painter().rect_stroke(
+        rect,
+        12.0,
+        Stroke::new(1.0, Color32::from_white_alpha(20)),
+        StrokeKind::Inside,
+    );
 }
 
 fn account_action(ui: &mut Ui, label: &str) -> egui::Response {
