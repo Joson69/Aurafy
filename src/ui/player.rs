@@ -176,9 +176,11 @@ impl AurafyApp {
         if !self.show_queue {
             return;
         }
+        let max_width = (ctx.available_rect().width() - 620.0).clamp(284.0, 468.0);
         SidePanel::right("queue")
-            .exact_width(284.0)
-            .resizable(false)
+            .default_width(342.0)
+            .width_range(284.0..=max_width)
+            .resizable(true)
             .frame(Frame::new().fill(colours.panel).inner_margin(Margin {
                 left: 18,
                 right: 18,
@@ -243,7 +245,7 @@ impl AurafyApp {
                     } else {
                         ScrollArea::vertical()
                             .id_salt("queue-recent-list")
-                            .show_rows(ui, 60.0, count, |ui, rows| {
+                            .show_rows(ui, 68.0, count, |ui, rows| {
                                 for i in rows {
                                     let track = self.recent_tracks[i].clone();
                                     let _ = self.queue_row(ui, ctx, &track, false, None);
@@ -254,7 +256,7 @@ impl AurafyApp {
                 }
                 ui.label(
                     RichText::new("NOW PLAYING")
-                        .size(10.0)
+                        .size(13.0)
                         .strong()
                         .color(colours.muted),
                 );
@@ -275,7 +277,7 @@ impl AurafyApp {
                             if ui
                                 .add(
                                     egui::Button::new(
-                                        RichText::new("Clear").size(11.0).color(colours.muted),
+                                        RichText::new("Clear").size(13.0).color(colours.muted),
                                     )
                                     .frame(false),
                                 )
@@ -288,7 +290,7 @@ impl AurafyApp {
                                 ui.add(
                                     egui::Label::new(
                                         RichText::new(header_text)
-                                            .size(10.0)
+                                            .size(13.0)
                                             .strong()
                                             .color(colours.muted),
                                     )
@@ -299,7 +301,7 @@ impl AurafyApp {
                     } else {
                         ui.label(
                             RichText::new(header_text)
-                                .size(10.0)
+                                .size(13.0)
                                 .strong()
                                 .color(colours.muted),
                         );
@@ -322,7 +324,7 @@ impl AurafyApp {
                     } else {
                         "Autoplay".to_owned()
                     };
-                    ui.label(RichText::new(label).size(11.0).color(colours.muted));
+                    ui.label(RichText::new(label).size(13.0).color(colours.muted));
                 }
                 if let Some(timer) = &self.sleep_timer {
                     let sleep_text = match timer {
@@ -358,7 +360,7 @@ impl AurafyApp {
                 } else {
                     ScrollArea::vertical().id_salt("queue-list").show_rows(
                         ui,
-                        60.0,
+                        68.0,
                         count,
                         |ui, rows| {
                             for i in rows {
@@ -413,11 +415,11 @@ impl AurafyApp {
     ) -> Option<bool> {
         let colours = appearance::palette(ctx);
         let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 60.0), Sense::click());
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), 68.0), Sense::click());
         if response.hovered() {
             ui.painter().rect_filled(rect, 8.0, colours.hover);
         }
-        let art_rect = Rect::from_min_size(rect.min + Vec2::new(4.0, 8.0), Vec2::splat(42.0));
+        let art_rect = Rect::from_min_size(rect.min + Vec2::new(4.0, 13.0), Vec2::splat(42.0));
         self.art(ui, art_rect, track.artwork_url.as_deref(), &track.name, ctx);
         if response.hovered() && !current {
             ui.painter()
@@ -451,9 +453,9 @@ impl AurafyApp {
         }
         text(
             ui,
-            rect.min + Vec2::new(57.0, 9.0),
+            rect.min + Vec2::new(57.0, 12.0),
             &track.name,
-            12.5,
+            16.0,
             if current { colours.green } else { colours.text },
             (rect.width() - text_trim).max(20.0),
         );
@@ -461,10 +463,15 @@ impl AurafyApp {
             ui,
             ctx,
             track,
-            rect.min + Vec2::new(57.0, 31.0),
-            11.0,
+            rect.min + Vec2::new(57.0, 36.0),
+            14.0,
             (rect.width() - text_trim).max(20.0),
         );
+        if response.hovered() && !artist_clicked {
+            response
+                .clone()
+                .on_hover_text(format!("{} — {}", track.name, track.artist));
+        }
         if remove_clicked {
             return Some(false);
         }
