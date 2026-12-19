@@ -504,8 +504,7 @@ impl AurafyApp {
         self.autoplay_pending = false;
         self.autoplay_generation = self.autoplay_generation.wrapping_add(1);
         self.queue.clear();
-        self.priority_queue = remaining;
-        self.manual_queue_len = 0;
+        self.replace_queue_tail(remaining);
         self.priority_dispatched = Some((first.uri.clone(), Instant::now()));
         self.dispatch_track_play(first, ctx);
         self.active_collection_uri = Some(uri);
@@ -649,9 +648,8 @@ impl AurafyApp {
         self.autoplay_pending = false;
         self.autoplay_generation = self.autoplay_generation.wrapping_add(1);
         self.active_collection_uri = None;
-        self.priority_queue.clear();
+        self.replace_queue_tail(Vec::new());
         self.priority_dispatched = None;
-        self.manual_queue_len = 0;
         self.requested_track_uri = track.map(|track| track.uri);
         let local = self.use_local_for_play();
         let device = self.device_id.clone();
@@ -678,8 +676,7 @@ impl AurafyApp {
     }
 
     pub(crate) fn play_track(&mut self, track: Track, ctx: &egui::Context) {
-        let manual_keep = self.manual_queue_len.min(self.priority_queue.len());
-        self.priority_queue.truncate(manual_keep);
+        self.replace_queue_tail(Vec::new());
         // A standalone play starts a Spotify-owned queue. Keep explicit
         // Aurafy queue entries but drop the previous collection's local tail.
         self.suppress_upstream_queue = false;
@@ -884,6 +881,7 @@ impl AurafyApp {
     pub(crate) fn advance_demo_track(&mut self, delta: isize) {
         if delta > 0 && !self.priority_queue.is_empty() {
             self.current_track = self.priority_queue.remove(0);
+            self.manual_queue_len = self.manual_queue_len.saturating_sub(1);
         } else if delta > 0 && !self.queue.is_empty() {
             self.current_track = self.queue.remove(0);
         } else {
@@ -909,6 +907,13 @@ impl AurafyApp {
         self.is_playing = true;
     }
 
+    // Only the prefix represents explicit user requests, including duplicates.
+    fn replace_queue_tail(&mut self, tail: Vec<Track>) {
+        self.manual_queue_len = self.manual_queue_len.min(self.priority_queue.len());
+        self.priority_queue.truncate(self.manual_queue_len);
+        self.priority_queue.extend(tail);
+    }
+
     pub(crate) fn queue_priority_tracks(&mut self, incoming: &[Track]) {
         self.queue_cleared_by_user = false;
         let space = 1000usize.saturating_sub(self.priority_queue.len());
@@ -917,7 +922,7 @@ impl AurafyApp {
             return;
         }
         let insert_at = self.manual_queue_len.min(self.priority_queue.len());
-        self.manual_queue_len += added.len();
+        self.manual_queue_len = insert_at + added.len();
         self.priority_queue.splice(insert_at..insert_at, added);
     }
 
@@ -1168,8 +1173,12 @@ impl AurafyApp {
             && !track.uri.is_empty()
             && (self.use_local_playback() || self.is_connected() || self.is_demo_mode())
         {
+            if self.priority_queue.len() >= 1000 {
+                self.set_status("Queue is full");
+                return;
+            }
             self.queue_priority_tracks(std::slice::from_ref(&track));
-            self.set_status(format!("Added {} to play next", track.name));
+            self.set_status(format!("Added {} to queue", track.name));
             return;
         }
         if self.use_local_playback() && !track.uri.is_empty() {
@@ -1253,8 +1262,7 @@ impl AurafyApp {
             self.playback_context_uri = None;
             self.suppress_upstream_queue = true;
             self.queue.clear();
-            self.priority_queue = shuffled.into_iter().take(1000).collect();
-            self.manual_queue_len = 0;
+            self.replace_queue_tail(shuffled.into_iter().take(1000).collect());
             self.priority_dispatched = Some((first.uri.clone(), Instant::now()));
             self.dispatch_track_play(first, ctx);
             self.set_status(if self.priority_queue.is_empty() {
