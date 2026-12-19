@@ -2,14 +2,14 @@ use egui::{Color32, Context, Id};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-pub const BG: Color32 = Color32::from_rgb(18, 21, 24);
-pub const PANEL: Color32 = Color32::from_rgb(13, 16, 19);
-pub const PANEL_2: Color32 = Color32::from_rgb(27, 31, 35);
-pub const HOVER: Color32 = Color32::from_rgb(36, 42, 46);
+pub const BG: Color32 = Color32::from_rgb(24, 24, 27);
+pub const PANEL: Color32 = Color32::from_rgb(31, 31, 35);
+pub const PANEL_2: Color32 = Color32::from_rgb(40, 40, 45);
+pub const HOVER: Color32 = Color32::from_rgb(48, 48, 53);
 pub const TEXT: Color32 = Color32::from_rgb(246, 247, 248);
-pub const MUTED: Color32 = Color32::from_rgb(151, 161, 169);
+pub const MUTED: Color32 = Color32::from_rgb(187, 187, 194);
 pub const GREEN: Color32 = Color32::from_rgb(119, 228, 183);
-pub const BORDER: Color32 = Color32::from_rgb(42, 49, 54);
+pub const BORDER: Color32 = Color32::from_rgb(58, 58, 64);
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -287,6 +287,10 @@ pub fn resolve(settings: Settings, system: Option<egui::Theme>, album: Option<Co
     }
     if let Some([r, g, b]) = settings.custom_accent {
         p.green = Color32::from_rgb(r, g, b);
+    }
+    if matches!(settings.theme, Theme::Dark | Theme::System) && dark {
+        p.player = Color32::from_rgb(27, 27, 30);
+        p.selected = blend(p.panel, p.green, 13);
     }
     if settings.album_colours
         && let Some(colour) = album
