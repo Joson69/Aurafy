@@ -127,6 +127,7 @@ impl AurafyApp {
                 bottom: 0,
             }))
             .show(ctx, |ui| {
+                panel_sheen(ui, &colours);
                 for (page, kind, label) in [
                     (Page::Home, Icon::Home, i18n::tr(lang, i18n::Text::Home)),
                     (
@@ -364,11 +365,6 @@ impl AurafyApp {
                 } else if drag.drag_started() {
                     ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                 }
-                ui.painter().rect_filled(
-                    Rect::from_min_size(full.min, Vec2::new(216.0, full.height())),
-                    0,
-                    colours.panel,
-                );
                 ui.painter().image(
                     self.logo_texture.id(),
                     Rect::from_center_size(
