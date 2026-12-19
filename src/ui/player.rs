@@ -188,6 +188,7 @@ impl AurafyApp {
                 bottom: 0,
             }))
             .show(ctx, |ui| {
+                panel_sheen(ui, &colours);
                 let lang = self.config.language;
                 ui.horizontal(|ui| {
                     ui.allocate_ui_with_layout(
