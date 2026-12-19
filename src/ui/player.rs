@@ -498,6 +498,8 @@ impl AurafyApp {
             .frame(Frame::new().fill(colours.player).inner_margin(Margin::ZERO))
             .show(ctx, |ui| {
                 let full = ui.available_rect_before_wrap();
+                ui.painter()
+                    .hline(full.x_range(), full.top(), Stroke::new(1.0, colours.border));
                 let track = self.current_track.clone();
                 let measure = |value: &str, font| {
                     ui.painter()
@@ -505,14 +507,14 @@ impl AurafyApp {
                         .size()
                         .x
                 };
-                let title_width = measure(&track.name, player_font(13.0, true));
+                let title_width = measure(&track.name, player_font(16.0, true));
                 let artist_width = if track.artist_names.is_empty() {
-                    measure(&track.artist, player_font(11.0, false))
+                    measure(&track.artist, player_font(14.0, false))
                 } else {
                     track
                         .artist_names
                         .iter()
-                        .map(|name| measure(name, player_font(11.0, false)))
+                        .map(|name| measure(name, player_font(14.0, false)))
                         .sum::<f32>()
                         + track.artist_names.len().saturating_sub(1) as f32 * 9.0
                 };
@@ -532,7 +534,7 @@ impl AurafyApp {
                     ui,
                     title_rect.min,
                     &track.name,
-                    player_font(13.0, true),
+                    player_font(16.0, true),
                     colours.player_text,
                     title_rect.width(),
                 );
@@ -543,17 +545,18 @@ impl AurafyApp {
                         Sense::click(),
                     )
                     .on_hover_cursor(egui::CursorIcon::PointingHand);
+                let title = title.on_hover_text(format!("{} — {}", track.name, track.artist));
                 if title.hovered() {
                     let width = ui
                         .painter()
-                        .layout_no_wrap(track.name.clone(), player_font(13.0, true), colours.text)
+                        .layout_no_wrap(track.name.clone(), player_font(16.0, true), colours.text)
                         .size()
                         .x
                         .min(title_rect.width());
                     ui.painter().line_segment(
                         [
-                            title_rect.min + Vec2::new(0.0, 15.0),
-                            title_rect.min + Vec2::new(width, 15.0),
+                            title_rect.min + Vec2::new(0.0, 19.0),
+                            title_rect.min + Vec2::new(width, 19.0),
                         ],
                         Stroke::new(0.7_f32, colours.text),
                     );
@@ -566,7 +569,7 @@ impl AurafyApp {
                     ctx,
                     &track,
                     layout.artist.min,
-                    player_font(11.0, false),
+                    player_font(14.0, false),
                     layout.artist.width(),
                 );
                 let saved = self.saved_track_ids.contains(&track.id);
@@ -741,7 +744,7 @@ impl AurafyApp {
                     layout.elapsed,
                     Align2::RIGHT_CENTER,
                     format_time(self.current_progress_ms() / 1000),
-                    player_font(11.0, false),
+                    player_font(14.0, false),
                     colours.player_muted,
                 );
                 let seek_rect = layout.seek;
@@ -760,7 +763,7 @@ impl AurafyApp {
                     layout.duration,
                     Align2::LEFT_CENTER,
                     format_time(self.duration_ms / 1000),
-                    player_font(11.0, false),
+                    player_font(14.0, false),
                     colours.player_muted,
                 );
 
