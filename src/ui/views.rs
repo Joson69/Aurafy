@@ -1978,8 +1978,10 @@ impl AurafyApp {
             return;
         }
         let album_column = self.page != Page::Album
-            && ui.available_width() > 750.0
+            && ui.available_width() > 860.0
             && !self.config.hide_album_column;
+        let show_queue_action = ui.available_width() >= 660.0;
+        let controls = if show_queue_action { 168.0 } else { 128.0 };
         let (head, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 26.0), Sense::hover());
         let hash_rect = Rect::from_min_size(head.min + Vec2::new(8.0, 0.0), Vec2::new(34.0, 26.0));
@@ -2088,7 +2090,10 @@ impl AurafyApp {
             }
         }
         let dur_rect = Rect::from_min_size(
-            Pos2::new((head.right() - 168.0).max(head.left() + 240.0), head.top()),
+            Pos2::new(
+                (head.right() - controls).max(head.left() + 240.0),
+                head.top(),
+            ),
             Vec2::new(82.0, 26.0),
         );
         let dur_resp = ui
@@ -2127,7 +2132,7 @@ impl AurafyApp {
             [head.left_bottom(), head.right_bottom()],
             Stroke::new(1.0_f32, colours.border),
         );
-        let row_h = if self.config.compact_rows { 50.0 } else { 64.0 };
+        let row_h = if self.config.compact_rows { 52.0 } else { 74.0 };
         let mut scroll = ScrollArea::vertical()
             .id_salt((
                 "track-table",
@@ -2150,6 +2155,9 @@ impl AurafyApp {
                     ui.painter().rect_filled(r, 8.0, colours.hover);
                 }
                 let current = !track.id.is_empty() && track.id == self.current_track.id;
+                if current && !response.hovered() {
+                    ui.painter().rect_filled(r, 8.0, colours.selected);
+                }
                 let color = if current { colours.green } else { colours.text };
                 let y = r.top() + (r.height() - 40.0) * 0.5;
                 if response.hovered() {
@@ -2181,8 +2189,7 @@ impl AurafyApp {
                     &track.name,
                     ctx,
                 );
-                let show_queue_action = true;
-                let controls = if show_queue_action { 168.0 } else { 128.0 };
+
                 let title_end = if album_column {
                     r.left() + r.width() * 0.53
                 } else {
@@ -2190,9 +2197,9 @@ impl AurafyApp {
                 };
                 text(
                     ui,
-                    Pos2::new(r.left() + 93.0, y + 2.0),
+                    Pos2::new(r.left() + 93.0, y - 1.0),
                     &track.name,
-                    13.0,
+                    if self.config.compact_rows { 14.0 } else { 17.0 },
                     color,
                     title_end - r.left() - 100.0,
                 );
@@ -2217,8 +2224,8 @@ impl AurafyApp {
                     ui,
                     ctx,
                     track,
-                    Pos2::new(artist_x, y + 24.0),
-                    11.0,
+                    Pos2::new(artist_x, y + 23.0),
+                    if self.config.compact_rows { 12.0 } else { 14.0 },
                     (title_end - artist_x - 8.0).max(20.0),
                 );
                 if album_column {
@@ -2226,7 +2233,7 @@ impl AurafyApp {
                         ui,
                         Pos2::new(r.left() + r.width() * 0.55, y + 12.0),
                         &track.album,
-                        11.5,
+                        14.0,
                         colours.muted,
                         r.width() * 0.45 - controls - 12.0,
                     );
@@ -2236,7 +2243,7 @@ impl AurafyApp {
                     ui,
                     Pos2::new(r.right() - controls, button_y + 8.0),
                     &format_time(track.duration_ms / 1000),
-                    11.0,
+                    13.0,
                     colours.muted,
                     44.0,
                 );
