@@ -53,12 +53,12 @@ impl Geometry {
                 .max(1.0);
         let text_width = text_width.ceil().max(57.6).min(available_text).min(288.0);
         let title = Rect::from_min_size(
-            Pos2::new(text_left, bounds.center().y - 16.0),
-            Vec2::new(text_width, 16.0),
+            Pos2::new(text_left, bounds.center().y - 21.0),
+            Vec2::new(text_width, 20.0),
         );
         let artist = Rect::from_min_size(
             Pos2::new(text_left, bounds.center().y + 3.0),
-            Vec2::new(text_width, 16.0),
+            Vec2::new(text_width, 20.0),
         );
         let collection = Rect::from_center_size(
             Pos2::new(
@@ -74,7 +74,7 @@ impl Geometry {
             ),
             Vec2::splat(button),
         );
-        let step = 40.0;
+        let step = 46.0;
         let transport_y = bounds.top() + height * 0.375;
         let transport = std::array::from_fn(|i| {
             let size = if i == 2 { play_button } else { button };
