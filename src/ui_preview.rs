@@ -3269,7 +3269,7 @@ fn playlist_header_and_card_buttons_pause_the_playing_context_without_navigation
             },
             |ctx| draw(&mut app, ctx),
         );
-        let radius = if page == Page::Library { 26.0 } else { 17.0 };
+        let radius = if page == Page::Library { 30.0 } else { 17.0 };
         let point = output
             .shapes
             .iter()
@@ -3775,7 +3775,12 @@ fn shuffle_queues_remaining_tracks_on_artist_album_and_playlist() {
         for _ in 0..2 {
             ui_frame(&mut app, &ctx, vec![]);
         }
-        let pos = label_center(&mut app, &ctx, "Shuffle");
+        let pos = if mode == "playlist" {
+            // Center of the icon immediately following the 60-point Play control.
+            green_header_play_center(&mut app, &ctx) + Vec2::new(30.0 + 12.0 + 21.0, 0.0)
+        } else {
+            label_center(&mut app, &ctx, "Shuffle")
+        };
         ui_click(&mut app, &ctx, pos);
         let jobs: Vec<_> = rx.try_iter().collect();
         assert!(
@@ -4464,4 +4469,34 @@ fn render_responsive_playlist() {
             .save(dir.join(format!("library-{w}-{queue}.png")))
             .unwrap();
     }
+}
+
+#[test]
+fn playlist_toolbar_pauses_and_resumes_in_place() {
+    let ctx = egui::Context::default();
+    let (mut app, rx) = local_fixture(&ctx);
+    app.page = Page::Library;
+    app.selected_playlist = Some(Playlist {
+        id: "toolbar".into(),
+        name: "A long playlist title".into(),
+        items_accessible: true,
+        ..Default::default()
+    });
+    app.playlist_tracks = vec![real_track("1234567890123456789012")];
+    app.current_track = app.playlist_tracks[0].clone();
+    app.active_collection_uri = Some("spotify:playlist:toolbar".into());
+    app.playback_idle = false;
+    app.local_status.active = true;
+    app.is_playing = true;
+    for _ in 0..3 {
+        ui_frame(&mut app, &ctx, vec![]);
+    }
+    let pause = green_header_play_center(&mut app, &ctx);
+    ui_click(&mut app, &ctx, pause);
+    assert!(rx.try_iter().any(|job| job.action == "pause"));
+    app.is_playing = false;
+    let play = green_header_play_center(&mut app, &ctx);
+    assert_eq!(play, pause);
+    ui_click(&mut app, &ctx, play);
+    assert!(rx.try_iter().any(|job| job.action == "resume"));
 }
