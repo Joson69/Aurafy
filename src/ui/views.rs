@@ -1711,19 +1711,19 @@ impl AurafyApp {
             ui.add_space(6.0);
             let total_ms: u64 = self.playlist_tracks.iter().map(|t| t.duration_ms).sum();
             ui.horizontal(|ui| {
-                let cover_size = (ui.available_width() * 0.19).clamp(105.0, 180.0);
+                let cover_size = (ui.available_width() * 0.235).clamp(140.0, 215.0);
                 let (art, _) = ui.allocate_exact_size(Vec2::splat(cover_size), Sense::hover());
                 self.art(ui, art, playlist.image_url.as_deref(), &playlist.name, ctx);
-                ui.add_space(6.0);
+                ui.add_space(14.0);
                 ui.vertical(|ui| {
                     ui.add_space(8.0);
                     ui.label(
-                        RichText::new("PLAYLIST")
-                            .size(11.0)
+                        RichText::new("Playlist")
+                            .size(14.0)
                             .strong()
                             .color(colours.green),
                     );
-                    let size = (ui.available_width() * 0.06).clamp(28.0, 46.0);
+                    let size = (ui.available_width() * 0.083).clamp(32.0, 62.0);
                     let mut title = LayoutJob::simple(
                         playlist.name.clone(),
                         player_font(size, true),
@@ -1767,47 +1767,83 @@ impl AurafyApp {
             });
             ui.add_space(16.0);
             let mut filter_changed = false;
+            let lang = self.config.language;
+            let playing = self.is_playlist_actively_playing(&playlist.id) && self.is_playing;
+            let has_tracks = !self.playlist_tracks.is_empty();
+            let editable = self.can_edit_playlist(&playlist);
+            let mut separate_filter = false;
             ui.horizontal_wrapped(|ui| {
-                let (rect, _) = ui.allocate_exact_size(Vec2::splat(52.0), Sense::hover());
-                let playing = self.is_playlist_actively_playing(&playlist.id) && self.is_playing;
-                if playlist_play_at(ui, rect, (&playlist.id, "header-play"), playing).clicked() {
+                ui.spacing_mut().item_spacing.x = 12.0;
+                let (kind, label) = if playing {
+                    (Icon::Pause, i18n::tr(lang, i18n::Text::Pause))
+                } else {
+                    (Icon::Play, i18n::tr(lang, i18n::Text::Play))
+                };
+                if playlist_control(ui, kind, label).clicked() {
                     self.play_playlist(&playlist, ctx);
                 }
-                ui.add_space(4.0);
-                let has_tracks = !self.playlist_tracks.is_empty();
-                if has_tracks && action_button(ui, "Shuffle", Some(Icon::Shuffle), false).clicked()
-                {
-                    let tracks = self.playlist_tracks.clone();
-                    self.play_tracks_shuffled(tracks, ctx);
-                }
-                if has_tracks && action_button(ui, "Queue all", Some(Icon::Queue), false).clicked()
-                {
-                    let tracks = self.playlist_tracks.clone();
-                    self.queue_tracks_batch(tracks, ctx);
-                }
-                if self.can_edit_playlist(&playlist)
-                    && ui
-                        .add_enabled(
-                            self.playlist_add_pending.is_none(),
-                            egui::Button::new("Edit playlist"),
-                        )
+                if has_tracks {
+                    if playlist_control(ui, Icon::Shuffle, i18n::tr(lang, i18n::Text::Shuffle))
                         .clicked()
-                {
-                    self.open_playlist_editor(playlist.clone(), ctx);
+                    {
+                        self.play_tracks_shuffled(self.playlist_tracks.clone(), ctx);
+                    }
+                    if playlist_control(ui, Icon::Queue, "Queue all").clicked() {
+                        self.queue_tracks_batch(self.playlist_tracks.clone(), ctx);
+                    }
                 }
-                if !self.playlist_tracks.is_empty() {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        filter_changed |= search_pill_input(
-                            ui,
-                            &mut self.playlist_track_filter,
-                            ("playlist-track-filter", &playlist.id),
-                            "Find in playlist",
-                            ui.available_width().min(220.0),
-                            "Clear playlist filter",
-                        );
+                if has_tracks || editable {
+                    let more = playlist_control(ui, Icon::More, "Playlist options");
+                    egui::Popup::menu(&more).show(|ui| {
+                        ui.set_min_width(156.0);
+                        ui.spacing_mut().interact_size.y = 34.0;
+                        if ui.button("Copy playlist link").clicked() {
+                            ctx.copy_text(format!(
+                                "https://open.spotify.com/playlist/{}",
+                                playlist.id
+                            ));
+                            self.set_status("Copied playlist link");
+                            ui.close();
+                        }
+                        if editable
+                            && ui
+                                .add_enabled(
+                                    self.playlist_add_pending.is_none(),
+                                    egui::Button::new("Edit playlist"),
+                                )
+                                .clicked()
+                        {
+                            self.open_playlist_editor(playlist.clone(), ctx);
+                            ui.close();
+                        }
                     });
                 }
+                if has_tracks {
+                    separate_filter = ui.available_width() < 185.0;
+                    if !separate_filter {
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            filter_changed = search_pill_input(
+                                ui,
+                                &mut self.playlist_track_filter,
+                                ("playlist-track-filter", &playlist.id),
+                                "Find in playlist",
+                                ui.available_width().min(240.0),
+                                "Clear playlist filter",
+                            );
+                        });
+                    }
+                }
             });
+            if separate_filter {
+                filter_changed = search_pill_input(
+                    ui,
+                    &mut self.playlist_track_filter,
+                    ("playlist-track-filter", &playlist.id),
+                    "Find in playlist",
+                    ui.available_width(),
+                    "Clear playlist filter",
+                );
+            }
             ui.add_space(12.0);
             if self.playlist_loading {
                 ui.horizontal(|ui| {
@@ -2897,4 +2933,35 @@ impl AurafyApp {
             self.playlist_cards(ui, ctx, self.playlists.iter().take(6).cloned().collect());
         }
     }
+}
+
+fn playlist_control(ui: &mut Ui, kind: Icon, label: &str) -> egui::Response {
+    let c = appearance::palette(ui.ctx());
+    let primary = matches!(kind, Icon::Play | Icon::Pause);
+    let side = if primary { 60.0 } else { 42.0 };
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    let hover = response.hovered();
+    let scale = if response.is_pointer_button_down_on() {
+        0.94
+    } else if hover {
+        1.06
+    } else {
+        1.0
+    };
+    let (size, ink) = if primary {
+        ui.painter()
+            .circle_filled(rect.center(), 30.0 * scale, c.green);
+        (34.0, c.button_foreground)
+    } else {
+        (28.0, if hover { c.text } else { c.muted })
+    };
+    if response.has_focus() {
+        ui.painter()
+            .circle_stroke(rect.center(), side * 0.5 + 3.0, Stroke::new(1.5, c.text));
+    }
+    scaled_icon(ui.painter(), rect, kind, ink, size * scale);
+    response
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(label)
 }
