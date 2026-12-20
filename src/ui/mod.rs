@@ -156,9 +156,13 @@ fn player_font(size: f32, bold: bool) -> FontId {
 
 // Icons are geometry, so they never depend on a font containing a music glyph.
 fn icon(p: &egui::Painter, rect: Rect, kind: Icon, color: Color32) {
-    let r = Rect::from_center_size(rect.center(), Vec2::splat(18.0_f32.min(rect.width() - 4.0)));
+    scaled_icon(p, rect, kind, color, 18.0);
+}
+
+fn scaled_icon(p: &egui::Painter, rect: Rect, kind: Icon, color: Color32, size: f32) {
+    let r = Rect::from_center_size(rect.center(), Vec2::splat(size.min(rect.width() - 4.0)));
     let at = |x: f32, y: f32| Pos2::new(r.left() + x * r.width(), r.top() + y * r.height());
-    let s = Stroke::new(1.6_f32, color);
+    let s = Stroke::new(1.6 * (size / 18.0).sqrt(), color);
     let line = |a, b| {
         p.line_segment([a, b], s);
     };
@@ -424,7 +428,7 @@ fn icon(p: &egui::Painter, rect: Rect, kind: Icon, color: Color32) {
         }
         Icon::More => {
             for x in [0.2, 0.5, 0.8] {
-                p.circle_filled(at(x, 0.5), 1.6, color);
+                p.circle_filled(at(x, 0.5), size * (1.6 / 18.0), color);
             }
         }
         Icon::Shuffle => {
